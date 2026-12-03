@@ -1254,6 +1254,7 @@
       currentTab: 'vocab',   // 'vocab' | 'sentences' | 'chant' | 'workbook'
       workbookType: 'tick',  // 'tick' | 'match' | 'number' | 'fill' | 'sentence'
       currentReviewId: 'rev1',
+      reviewTab: 'story',    // 'story' | 'wordsearch' | 'selfcheck' | 'extra'
       glossaryFilterUnit: 'all',
       glossaryQuery: '',
       rate: 0.70,            // Default 0.70x for Grade 1
@@ -1389,6 +1390,14 @@
       if (typeof rec === 'number') return rec;
       if (rec && typeof rec.bestScore === 'number') return rec.bestScore;
       return undefined;
+    }
+
+    function getReviewTotalQuestions(revId) {
+      const rec = state.progress.reviews[revId];
+      if (rec && typeof rec === 'object' && typeof rec.totalQuestions === 'number') {
+        return rec.totalQuestions;
+      }
+      return 16;
     }
 
     function getTodayActionsCount() {
@@ -2591,11 +2600,16 @@
     function switchWorkbookType(type) {
       stopChantPlayback();
       if (state.workbookType !== type) pushNavHistory();
+      state.view = 'unit';
+      state.currentTab = 'workbook';
       state.workbookType = type;
+      state.profile.lastUnitId = state.currentUnitId;
+      state.profile.lastTab = 'workbook';
       state.profile.lastWorkbookType = type;
       persistProfileToCloud();
       initWorkbookExercise(type);
       playSFX('pop');
+      updateHeaderControlsUI();
       renderMainStage();
     }
 
@@ -2635,18 +2649,27 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    function openReview(revId) {
+    function openReview(revId, tab = 'story') {
       stopChantPlayback();
+      stopReviewStoryPlayback();
       pushNavHistory();
       state.view = 'review';
       state.currentReviewId = revId;
-      initReviewTest(revId);
+      state.reviewTab = tab || 'story';
+      initReviewSuite(revId);
       closeSidebar();
       playSFX('pop');
       updateHeaderControlsUI();
       renderSidebar();
       renderMainStage();
       window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function switchReviewTab(tab) {
+      stopReviewStoryPlayback();
+      state.reviewTab = tab;
+      playSFX('pop');
+      renderMainStage();
     }
 
     function renderSidebar() {
@@ -2701,6 +2724,7 @@
         if (rev) {
           const revActive = state.view === 'review' && state.currentReviewId === rev.id;
           const best = getReviewBestScore(rev.id);
+          const totalQ = getReviewTotalQuestions(rev.id);
           html += `
             <button type="button" onclick="openReview('${rev.id}')" class="w-full text-left px-3 py-2 rounded-2xl border transition flex items-center justify-between gap-2 ${
               revActive
@@ -2715,7 +2739,7 @@
               </div>
               <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
                 revActive ? 'bg-white/25 text-white' : (best !== undefined ? 'bg-emerald-100 text-emerald-700' : 'bg-white text-purple-600')
-              }">${best !== undefined ? `${best}/10` : 'Thi'}</span>
+              }">${best !== undefined ? `${best}/${totalQ}` : '16 câu'}</span>
             </button>
           `;
         }
@@ -2725,6 +2749,7 @@
       if (finalRev) {
         const revActive = state.view === 'review' && state.currentReviewId === finalRev.id;
         const best = getReviewBestScore(finalRev.id);
+        const totalQ = getReviewTotalQuestions(finalRev.id);
         html += `
           <button type="button" onclick="openReview('${finalRev.id}')" class="w-full text-left px-3 py-2.5 rounded-2xl border transition flex items-center justify-between gap-2 ${
             revActive
@@ -2737,7 +2762,7 @@
             </div>
             <span class="shrink-0 px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
               revActive ? 'bg-white/25 text-white' : 'bg-white text-amber-700'
-            }">${best !== undefined ? `${best}/10` : '10 câu'}</span>
+            }">${best !== undefined ? `${best}/${totalQ}` : '16 câu'}</span>
           </button>
         `;
       }
@@ -2746,28 +2771,1267 @@
         <div class="pt-3 pb-1 px-1 text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Phụ lục cuối sách</div>
         <button type="button" onclick="openAlphabet()" class="w-full text-left px-3 py-2.5 rounded-2xl border transition flex items-center justify-between gap-2 ${
           state.view === 'alphabet'
-            ? 'bg-sky-500 text-white border-sky-500 shadow-xs'
+            ? 'bg-sky-600 text-white border-sky-600 shadow-xs'
             : 'bg-sky-50/70 hover:bg-sky-100 text-sky-900 border-sky-200'
         }">
-          <div class="flex items-center gap-2.5">
+          <div class="flex items-center gap-2 min-w-0">
             <span>🔤</span>
-            <span class="font-display font-bold text-xs sm:text-sm">Alphabet (16 chữ cái)</span>
+            <p class="font-display font-bold text-xs truncate">Alphabet (16 Chữ cái)</p>
           </div>
+          <span class="text-[10px] font-bold opacity-80">A–W</span>
         </button>
+
         <button type="button" onclick="openGlossary()" class="w-full text-left px-3 py-2.5 rounded-2xl border transition flex items-center justify-between gap-2 ${
           state.view === 'glossary'
-            ? 'bg-rose-500 text-white border-rose-500 shadow-xs'
+            ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
             : 'bg-rose-50/70 hover:bg-rose-100 text-rose-900 border-rose-200'
         }">
-          <div class="flex items-center gap-2.5">
+          <div class="flex items-center gap-2 min-w-0">
             <span>📚</span>
-            <span class="font-display font-bold text-xs sm:text-sm">Glossary (Tr. 74–75)</span>
+            <p class="font-display font-bold text-xs truncate">Glossary (Tr. 74–75)</p>
           </div>
           <span class="text-[10px] font-bold opacity-80">71 từ</span>
         </button>
       `;
 
       nav.innerHTML = html;
+    }
+
+    // =========================================================================
+    // 6B. REVIEW SUITE: PHIL & SUE STORY + WORD SEARCH + SELF-CHECK + EXTRA
+    // =========================================================================
+    const REVIEW_STORIES = {
+      rev1: {
+        title: 'Phil and Sue: A Bike and a Cat',
+        viTitle: 'Chuyện của Phil và Sue: Xe đạp và Chú mèo',
+        frames: [
+          { speaker: 'Khung 1 · Phil', en: "Hi, I'm Phil. Look! This is my bike.", vi: 'Chào bạn, tớ là Phil. Nhìn kìa! Đây là xe đạp của tớ.', key: 'bike' },
+          { speaker: 'Khung 2 · Sue', en: "Hi, I'm Sue. I have a bag and an apple.", vi: 'Chào cậu, tớ là Sue. Tớ có một cái túi và một quả táo.', key: 'apple' },
+          { speaker: 'Khung 3 · Phil', en: 'Look! This is a cat and a dog!', vi: 'Nhìn kìa! Đây là một chú mèo và một chú chó!', key: 'dog' },
+          { speaker: 'Khung 4 · Sue', en: 'Oh! The cat likes the cake. Bye, Phil!', vi: 'Ồ! Chú mèo thích cái bánh ngọt kìa. Tạm biệt Phil nhé!', key: 'cake' }
+        ]
+      },
+      rev2: {
+        title: 'Phil and Sue: In the Garden',
+        viTitle: 'Chuyện của Phil và Sue: Trong khu vườn',
+        frames: [
+          { speaker: 'Khung 1 · Phil', en: "Hi, Sue! I like fish and chips. Let's eat!", vi: 'Chào Sue! Tớ thích cá và khoai tây chiên. Cùng ăn nào!', key: 'chips' },
+          { speaker: 'Khung 2 · Sue', en: "I like milk. Look! It's a red pen.", vi: 'Tớ thích sữa. Nhìn kìa! Đó là một cây bút mực màu đỏ.', key: 'pen' },
+          { speaker: 'Khung 3 · Phil', en: "There's a goat in the garden by the gate!", vi: 'Có một chú dê trong khu vườn ở cạnh cổng kìa!', key: 'goat' },
+          { speaker: 'Khung 4 · Sue', en: "And there's a horse! Touch your head, Phil!", vi: 'Và có cả một chú ngựa nữa! Chạm vào đầu cậu đi, Phil!', key: 'horse' }
+        ]
+      },
+      rev3: {
+        title: 'Phil and Sue: At the Zoo and the Lake',
+        viTitle: 'Chuyện của Phil và Sue: Ở sở thú và bên hồ nước',
+        frames: [
+          { speaker: 'Khung 1 · Phil', en: 'How many clocks? Two! Look at the shop.', vi: 'Có bao nhiêu cái đồng hồ? Hai cái! Nhìn cửa hàng kìa.', key: 'clocks' },
+          { speaker: 'Khung 2 · Sue', en: "That's a monkey! And that's a big mango.", vi: 'Kia là một chú khỉ! Và kia là một quả xoài to.', key: 'monkey' },
+          { speaker: 'Khung 3 · Phil', en: 'Look at the sun and the yellow bus!', vi: 'Nhìn ông mặt trời và chiếc xe buýt màu vàng kìa!', key: 'bus' },
+          { speaker: 'Khung 4 · Sue', en: 'Look at the lake! I see a leaf and lemons.', vi: 'Nhìn hồ nước kìa! Tớ thấy một chiếc lá và những quả chanh.', key: 'lake' }
+        ]
+      },
+      rev4: {
+        title: 'Phil and Sue: Toys and Football',
+        viTitle: 'Chuyện của Phil và Sue: Đồ chơi và Bóng đá',
+        frames: [
+          { speaker: 'Khung 1 · Phil', en: "Hi, Sue! He's having noodles and bananas.", vi: 'Chào Sue! Cậu ấy đang ăn mì và chuối.', key: 'noodles' },
+          { speaker: 'Khung 2 · Sue', en: 'I can see a teddy bear and a tiger in the toy shop!', vi: 'Tớ thấy một con gấu bông và một con hổ trong tiệm đồ chơi!', key: 'teddy' },
+          { speaker: 'Khung 3 · Phil', en: "That's my father. Let's play football!", vi: 'Kia là bố tớ. Cùng chơi bóng đá nào!', key: 'football' },
+          { speaker: 'Khung 4 · Sue', en: "I can see a window. She's drinking water. Bye!", vi: 'Tớ thấy một cái cửa sổ. Cô ấy đang uống nước. Tạm biệt nhé!', key: 'window' }
+        ]
+      },
+      revAll: {
+        title: 'Phil and Sue: Happy School Year!',
+        viTitle: 'Chuyện của Phil và Sue: Một năm học vui vẻ!',
+        frames: [
+          { speaker: 'Khung 1 · Phil', en: "Hi, I'm Phil. I have a ball, a bike and a book.", vi: 'Chào các bạn, tớ là Phil. Tớ có quả bóng, xe đạp và quyển sách.', key: 'ball' },
+          { speaker: 'Khung 2 · Sue', en: "Hi, I'm Sue. I like fish, chips and milk.", vi: 'Chào các bạn, tớ là Sue. Tớ thích cá, khoai chiên và sữa.', key: 'milk' },
+          { speaker: 'Khung 3 · Phil', en: 'Look at the sun, the monkey and the lake!', vi: 'Nhìn ông mặt trời, chú khỉ và hồ nước kìa!', key: 'sun' },
+          { speaker: 'Khung 4 · Sue', en: "I can see a turtle. Let's play football together!", vi: 'Tớ thấy một chú rùa. Chúng mình cùng chơi bóng đá nhé!', key: 'turtle' }
+        ]
+      }
+    };
+
+    // Review Sub-activity completion tracking (in-session + synced to review record)
+    const reviewPartsDone = {}; // revId -> { story: bool, wordsearch: bool, extra: bool }
+    function getReviewPartsState(revId) {
+      if (!reviewPartsDone[revId]) {
+        const rec = state.progress.reviews[revId];
+        reviewPartsDone[revId] = {
+          story: !!(rec && rec.storyDone),
+          wordsearch: !!(rec && rec.wsDone),
+          extra: !!(rec && rec.extraDone)
+        };
+      }
+      return reviewPartsDone[revId];
+    }
+
+    function saveReviewSubPartDone(revId, partKey) {
+      const st = getReviewPartsState(revId);
+      if (st[partKey]) return;
+      st[partKey] = true;
+      const prev = state.progress.reviews[revId];
+      const payload = (prev && typeof prev === 'object') ? { ...prev } : { bestScore: typeof prev === 'number' ? prev : 0, totalQuestions: 16, attempts: 0 };
+      if (partKey === 'story') payload.storyDone = true;
+      if (partKey === 'wordsearch') payload.wsDone = true;
+      if (partKey === 'extra') payload.extraDone = true;
+      payload.lastAt = Date.now();
+      state.progress.reviews[revId] = payload;
+      if (window.CloudStorage) window.CloudStorage.saveReviewResult(revId, payload);
+      updateHeaderControlsUI();
+      renderSidebar();
+    }
+
+    function getReviewStarCount(revId) {
+      const st = getReviewPartsState(revId);
+      const best = getReviewBestScore(revId);
+      const totalQ = getReviewTotalQuestions(revId) || 16;
+      let stars = 0;
+      if (st.story) stars++;
+      if (st.wordsearch) stars++;
+      if (typeof best === 'number' && best >= Math.ceil(totalQ * 0.6)) stars++;
+      return stars;
+    }
+
+    // --- Story Playback Engine ---
+    let reviewStoryPlaying = false;
+    let reviewStorySession = 0;
+
+    function stopReviewStoryPlayback() {
+      reviewStoryPlaying = false;
+      reviewStorySession++;
+      if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+      document.querySelectorAll('.story-frame-active').forEach(el => {
+        el.classList.remove('story-frame-active', 'ring-4', 'ring-sky-300', 'bg-sky-50/70');
+      });
+      const btn = document.getElementById('btn-story-play-all');
+      if (btn) btn.innerHTML = '<span>▶</span><span>Nghe toàn bộ câu chuyện</span>';
+    }
+
+    function speakReviewStoryFrame(fIdx, rateOverride) {
+      stopReviewStoryPlayback();
+      const story = REVIEW_STORIES[state.currentReviewId] || REVIEW_STORIES.rev1;
+      const frame = story.frames[fIdx];
+      if (!frame) return;
+      const card = document.getElementById('story-frame-' + fIdx);
+      speakText(frame.en, { el: card, rateOverride });
+    }
+
+    function playFullReviewStory() {
+      if (reviewStoryPlaying) {
+        stopReviewStoryPlayback();
+        return;
+      }
+      stopReviewStoryPlayback();
+      const story = REVIEW_STORIES[state.currentReviewId] || REVIEW_STORIES.rev1;
+      const mySession = ++reviewStorySession;
+      reviewStoryPlaying = true;
+      const btn = document.getElementById('btn-story-play-all');
+      if (btn) btn.innerHTML = '<span>⏹️</span><span>Dừng đọc truyện</span>';
+
+      let idx = 0;
+      function nextFrame() {
+        if (!reviewStoryPlaying || mySession !== reviewStorySession) return;
+        document.querySelectorAll('.story-frame-active').forEach(el => {
+          el.classList.remove('story-frame-active', 'ring-4', 'ring-sky-300', 'bg-sky-50/70');
+        });
+        if (idx >= story.frames.length) {
+          stopReviewStoryPlayback();
+          playSFX('correct');
+          saveReviewSubPartDone(state.currentReviewId, 'story');
+          showToast('🎉 Tuyệt vời! Bé đã nghe trọn câu chuyện Phil & Sue (+1 ⭐)!');
+          renderMainStage();
+          return;
+        }
+        const f = story.frames[idx];
+        const card = document.getElementById('story-frame-' + idx);
+        if (card) card.classList.add('story-frame-active', 'ring-4', 'ring-sky-300', 'bg-sky-50/70');
+        speakText(f.en, {
+          el: card,
+          onend: () => {
+            if (!reviewStoryPlaying || mySession !== reviewStorySession) return;
+            idx++;
+            setTimeout(nextFrame, 550);
+          }
+        });
+      }
+      nextFrame();
+    }
+
+    // --- Word Search Grid (Ô chữ tìm từ • Fun Time — 6 words) ---
+    let reviewWS = { revId: '', size: 8, grid: [], words: [], selected: [], hintCell: -1 };
+
+    function initReviewWordSearch(revId) {
+      const test = REVIEW_TESTS.find(r => r.id === revId) || REVIEW_TESTS[0];
+      const relUnits = UNITS.filter(u => test.units.includes(u.id));
+      const candidates = shuffle(
+        relUnits.flatMap(u => u.words)
+          .map(w => ({ word: w, clean: w.en.toLowerCase().replace(/[^a-z]/g, '') }))
+          .filter(x => x.clean.length >= 3 && x.clean.length <= 8)
+      );
+
+      // Pick 6 unique words
+      const chosen = [];
+      const seen = new Set();
+      for (const c of candidates) {
+        if (!seen.has(c.clean)) {
+          seen.add(c.clean);
+          chosen.push(c);
+          if (chosen.length === 6) break;
+        }
+      }
+
+      const maxLen = Math.max(...chosen.map(c => c.clean.length), 6);
+      const size = Math.max(8, maxLen + 1);
+      const grid = Array.from({ length: size * size }, () => '');
+      const placedWords = [];
+
+      chosen.forEach(item => {
+        const letters = item.clean.split('');
+        let placed = false;
+        for (let attempt = 0; attempt < 80 && !placed; attempt++) {
+          const horiz = Math.random() >= 0.45;
+          const maxR = horiz ? size - 1 : size - letters.length;
+          const maxC = horiz ? size - letters.length : size - 1;
+          const r0 = Math.floor(Math.random() * (maxR + 1));
+          const c0 = Math.floor(Math.random() * (maxC + 1));
+          let ok = true;
+          const cells = [];
+          for (let k = 0; k < letters.length; k++) {
+            const r = horiz ? r0 : r0 + k;
+            const c = horiz ? c0 + k : c0;
+            const idx = r * size + c;
+            if (grid[idx] !== '' && grid[idx] !== letters[k]) { ok = false; break; }
+            cells.push(idx);
+          }
+          if (ok) {
+            cells.forEach((idx, k) => { grid[idx] = letters[k]; });
+            placedWords.push({ ...item, cells, found: false });
+            placed = true;
+          }
+        }
+        // Fallback: force horizontal placement on a fresh scan
+        if (!placed) {
+          for (let r = 0; r < size && !placed; r++) {
+            for (let c = 0; c <= size - letters.length && !placed; c++) {
+              let ok = true;
+              const cells = [];
+              for (let k = 0; k < letters.length; k++) {
+                const idx = r * size + (c + k);
+                if (grid[idx] !== '' && grid[idx] !== letters[k]) { ok = false; break; }
+                cells.push(idx);
+              }
+              if (ok) {
+                cells.forEach((idx, k) => { grid[idx] = letters[k]; });
+                placedWords.push({ ...item, cells, found: false });
+                placed = true;
+              }
+            }
+          }
+        }
+      });
+
+      const fillAlphabet = 'abcdefghilmnoprstuw';
+      for (let i = 0; i < grid.length; i++) {
+        if (!grid[i]) grid[i] = fillAlphabet[Math.floor(Math.random() * fillAlphabet.length)];
+      }
+
+      reviewWS = { revId, size, grid, words: placedWords, selected: [], hintCell: -1 };
+    }
+
+    function tapReviewWSCell(cellIdx) {
+      const pos = reviewWS.selected.indexOf(cellIdx);
+      if (pos >= 0) {
+        reviewWS.selected = reviewWS.selected.slice(0, pos);
+        playSFX('pop');
+        renderMainStage();
+        return;
+      }
+
+      const sz = reviewWS.size;
+      if (reviewWS.selected.length > 0) {
+        const last = reviewWS.selected[reviewWS.selected.length - 1];
+        const rLast = Math.floor(last / sz), cLast = last % sz;
+        const rCur = Math.floor(cellIdx / sz), cCur = cellIdx % sz;
+        const isRight = (rCur === rLast && cCur === cLast + 1);
+        const isDown = (cCur === cLast && rCur === rLast + 1);
+
+        if (reviewWS.selected.length === 1) {
+          if (isRight || isDown) reviewWS.selected.push(cellIdx);
+          else reviewWS.selected = [cellIdx];
+        } else {
+          const prev = reviewWS.selected[reviewWS.selected.length - 2];
+          const wasHoriz = Math.floor(prev / sz) === rLast;
+          if ((wasHoriz && isRight) || (!wasHoriz && isDown)) reviewWS.selected.push(cellIdx);
+          else reviewWS.selected = [cellIdx];
+        }
+      } else {
+        reviewWS.selected = [cellIdx];
+      }
+
+      reviewWS.hintCell = -1;
+      playSFX('pop');
+
+      const built = reviewWS.selected.map(i => reviewWS.grid[i]).join('');
+      const hit = reviewWS.words.find(w => !w.found && w.clean === built);
+      if (hit) {
+        hit.found = true;
+        reviewWS.selected = [];
+        playSFX('correct');
+        speakText(hit.word.en);
+        showToast(`🎉 Tìm thấy từ “${hit.word.en}” (${hit.word.vi})!`);
+        if (reviewWS.words.every(w => w.found)) {
+          saveReviewSubPartDone(reviewWS.revId, 'wordsearch');
+          playSFX('win');
+          launchConfetti();
+          showToast('🏆 Xuất sắc! Bé đã tìm đủ tất cả các từ trong Ô chữ (+1 ⭐)!');
+        }
+      }
+      renderMainStage();
+    }
+
+    function hintReviewWS() {
+      const next = reviewWS.words.find(w => !w.found);
+      if (!next) return;
+      reviewWS.hintCell = next.cells[0];
+      reviewWS.selected = [];
+      speakText(next.word.en);
+      playSFX('pop');
+      renderMainStage();
+    }
+
+    // --- Extra Review Practice Games (Memory Flip + Review Match) ---
+    let reviewExtra = {
+      revId: '',
+      mode: 'memory', // 'memory' | 'match'
+      memory: { cards: [], flipped: [], matchedIds: [], locked: false, moves: 0 },
+      match: { left: [], right: [], selectedLeft: null, matched: [], wrongPair: null }
+    };
+
+    function initReviewExtra(revId, mode = 'memory') {
+      const test = REVIEW_TESTS.find(r => r.id === revId) || REVIEW_TESTS[0];
+      const relUnits = UNITS.filter(u => test.units.includes(u.id));
+      const allWords = shuffle(relUnits.flatMap(u => u.words));
+      const sixWords = allWords.slice(0, 6);
+
+      // Build 12 memory cards (6 picture cards + 6 word cards)
+      const memCards = [];
+      sixWords.forEach((w, i) => {
+        memCards.push({ uid: `p-${i}`, pairId: w.en, kind: 'pic', word: w });
+        memCards.push({ uid: `t-${i}`, pairId: w.en, kind: 'text', word: w });
+      });
+
+      reviewExtra = {
+        revId,
+        mode,
+        memory: { cards: shuffle(memCards), flipped: [], matchedIds: [], locked: false, moves: 0 },
+        match: { left: shuffle(sixWords), right: shuffle(sixWords), selectedLeft: null, matched: [], wrongPair: null }
+      };
+    }
+
+    function switchReviewExtraMode(mode) {
+      playSFX('pop');
+      reviewExtra.mode = mode;
+      renderMainStage();
+    }
+
+    function flipReviewMemoryCard(cIdx) {
+      const mem = reviewExtra.memory;
+      if (mem.locked) return;
+      const card = mem.cards[cIdx];
+      if (!card || mem.matchedIds.includes(card.pairId) || mem.flipped.includes(cIdx)) return;
+
+      playSFX('pop');
+      speakText(card.word.en);
+      mem.flipped.push(cIdx);
+      renderMainStage();
+
+      if (mem.flipped.length === 2) {
+        mem.moves++;
+        mem.locked = true;
+        const [i1, i2] = mem.flipped;
+        const c1 = mem.cards[i1];
+        const c2 = mem.cards[i2];
+        if (c1.pairId === c2.pairId && c1.kind !== c2.kind) {
+          setTimeout(() => {
+            mem.matchedIds.push(c1.pairId);
+            mem.flipped = [];
+            mem.locked = false;
+            playSFX('correct');
+            if (mem.matchedIds.length >= 6) {
+              saveReviewSubPartDone(reviewExtra.revId, 'extra');
+              playSFX('win');
+              launchConfetti();
+              showToast('🎉 Tuyệt vời! Bé đã lật đúng cả 6 cặp hình – từ!');
+            }
+            renderMainStage();
+          }, 420);
+        } else {
+          setTimeout(() => {
+            mem.flipped = [];
+            mem.locked = false;
+            renderMainStage();
+          }, 820);
+        }
+      }
+    }
+
+    function selectReviewMatchLeft(idx) {
+      const m = reviewExtra.match;
+      const w = m.left[idx];
+      if (!w || m.matched.includes(w.en)) return;
+      playSFX('pop');
+      m.selectedLeft = w.en;
+      m.wrongPair = null;
+      speakText(w.en);
+      renderMainStage();
+    }
+
+    function selectReviewMatchRight(idx) {
+      const m = reviewExtra.match;
+      const w = m.right[idx];
+      if (!w || m.matched.includes(w.en)) return;
+      if (!m.selectedLeft) {
+        speakText(w.en);
+        showToast('Bé hãy bấm chọn 1 bức tranh bên trái trước nhé!');
+        return;
+      }
+      if (m.selectedLeft === w.en) {
+        playSFX('correct');
+        m.matched.push(w.en);
+        m.selectedLeft = null;
+        m.wrongPair = null;
+        speakText(w.en);
+        if (m.matched.length >= m.left.length) {
+          saveReviewSubPartDone(reviewExtra.revId, 'extra');
+          playSFX('win');
+          launchConfetti();
+          showToast('🎉 Xuất sắc! Bé nối đúng cả 6 cặp ôn tập!');
+        }
+        renderMainStage();
+      } else {
+        playSFX('wrong');
+        m.wrongPair = w.en;
+        renderMainStage();
+        setTimeout(() => {
+          m.wrongPair = null;
+          if (state.view === 'review' && state.reviewTab === 'extra') renderMainStage();
+        }, 420);
+      }
+    }
+
+    function initReviewSuite(revId) {
+      initReviewWordSearch(revId);
+      initReviewTest(revId, 'full');
+      initReviewExtra(revId, 'memory');
+    }
+
+    // --- REVIEW TEST ENGINE (16 Comprehensive Questions • 8 Diverse Exercise Types) ---
+    const REVIEW_MODES = [
+      { id: 'full', en: 'Full Review (16 câu)', vi: 'Đủ 8 dạng bài', icon: '🎯' },
+      { id: 'listening', en: 'Listening & Phonics (8 câu)', vi: 'Nghe từ, nghe câu & âm chữ cái', icon: '🎧' },
+      { id: 'reading', en: 'Reading & Writing (8 câu)', vi: 'Đúng/Sai, chính tả & ghép câu', icon: '✏️' }
+    ];
+
+    const REVIEW_SKILL_META = {
+      listening: { label: '🎧 Nghe hiểu', color: 'sky' },
+      phonics: { label: '🔤 Âm & Chữ cái', color: 'purple' },
+      spelling: { label: '✏️ Từ vựng & Chính tả', color: 'amber' },
+      sentences: { label: '💬 Mẫu câu giao tiếp', color: 'emerald' }
+    };
+
+    let reviewRun = {
+      testId: 'rev1',
+      mode: 'full',
+      questions: [],
+      idx: 0,
+      score: 0,
+      locked: false,
+      saved: false,
+      skillStats: {}
+    };
+
+    function switchReviewMode(mode) {
+      playSFX('pop');
+      initReviewTest(reviewRun.testId, mode);
+      renderMainStage();
+    }
+
+    function initReviewTest(revId, mode = 'full') {
+      const test = REVIEW_TESTS.find(r => r.id === revId) || REVIEW_TESTS[0];
+      const relUnits = UNITS.filter(u => test.units.includes(u.id));
+      const allWords = relUnits.flatMap(u => u.words.map(w => ({ ...w, unitId: u.id, unitLetter: u.letter, unitLower: u.lower })));
+      const allSents = relUnits.flatMap(u => u.sentences.map(s => ({ ...s, unitId: u.id, unitWords: u.words })));
+
+      // Cycle evenly through all units in this review so every learned unit is tested
+      const unitCycle = shuffle(relUnits);
+      let unitCursor = 0;
+      function pickBalancedUnit() {
+        const u = unitCycle[unitCursor % unitCycle.length];
+        unitCursor++;
+        return u;
+      }
+
+      function pickWordFromUnit(u, usedSet) {
+        const unused = u.words.filter(w => !usedSet.has(w.en));
+        const pool = unused.length ? unused : u.words;
+        const chosen = pool[Math.floor(Math.random() * pool.length)];
+        usedSet.add(chosen.en);
+        return { ...chosen, unitId: u.id, unitLetter: u.letter, unitLower: u.lower };
+      }
+
+      const usedWords = new Set();
+      let plan = [];
+      if (mode === 'listening') {
+        plan = ['listen', 'listen_sentence', 'odd_one_out', 'listen', 'listen_sentence', 'odd_one_out', 'listen', 'listen_sentence'];
+      } else if (mode === 'reading') {
+        plan = ['tick', 'fill', 'extra', 'sentence', 'reorder_words', 'tick', 'extra', 'reorder_words'];
+      } else {
+        // Full 16-question test covering all 8 exercise types (2 questions each)
+        plan = [
+          'listen', 'tick', 'odd_one_out', 'fill',
+          'listen_sentence', 'extra', 'sentence', 'reorder_words',
+          'listen', 'tick', 'odd_one_out', 'fill',
+          'listen_sentence', 'extra', 'sentence', 'reorder_words'
+        ];
+      }
+
+      const questions = [];
+      plan.forEach(t => {
+        const u = pickBalancedUnit();
+        if (t === 'listen') {
+          const target = pickWordFromUnit(u, usedWords);
+          const dist = shuffle(allWords.filter(w => w.en !== target.en)).slice(0, 3);
+          questions.push({ type: 'listen', skill: 'listening', unitId: u.id, target, options: shuffle([target, ...dist]) });
+        } else if (t === 'listen_sentence') {
+          const targetSent = u.sentences[Math.floor(Math.random() * u.sentences.length)];
+          const distSents = shuffle(allSents.filter(s => s.key !== targetSent.key)).slice(0, 3);
+          questions.push({
+            type: 'listen_sentence',
+            skill: 'listening',
+            unitId: u.id,
+            targetSent,
+            options: shuffle([targetSent, ...distSents])
+          });
+        } else if (t === 'tick') {
+          const pic = pickWordFromUnit(u, usedWords);
+          const isTrue = Math.random() >= 0.45;
+          const others = allWords.filter(w => w.en !== pic.en);
+          const shownWord = isTrue ? pic.en : others[Math.floor(Math.random() * others.length)].en;
+          questions.push({ type: 'tick', skill: 'spelling', unitId: u.id, pic, shownWord, isTrue });
+        } else if (t === 'odd_one_out') {
+          const otherUnits = relUnits.filter(x => x.letter !== u.letter);
+          const oddUnit = otherUnits[Math.floor(Math.random() * otherUnits.length)] || UNITS.find(x => x.letter !== u.letter);
+          const same3 = shuffle(u.words).slice(0, 3).map(w => ({ ...w, unitId: u.id, unitLetter: u.letter, isOdd: false }));
+          const oddWordRaw = oddUnit.words[Math.floor(Math.random() * oddUnit.words.length)];
+          const odd1 = { ...oddWordRaw, unitId: oddUnit.id, unitLetter: oddUnit.letter, isOdd: true };
+          questions.push({
+            type: 'odd_one_out',
+            skill: 'phonics',
+            unitId: u.id,
+            commonLetter: u.letter,
+            oddLetter: oddUnit.letter,
+            options: shuffle([...same3, odd1])
+          });
+        } else if (t === 'fill') {
+          const word = pickWordFromUnit(u, usedWords);
+          const targetL = word.unitLower;
+          const otherUnitLetters = relUnits.map(x => x.lower).filter(c => c !== targetL);
+          const fallbackPool = ['a','b','c','d','e','f','g','h','i','l','m','n','o','t','u','w'].filter(c => c !== targetL && !otherUnitLetters.includes(c));
+          const distractors = [...shuffle(otherUnitLetters), ...shuffle(fallbackPool)].slice(0, 3);
+          questions.push({ type: 'fill', skill: 'phonics', unitId: u.id, word, targetL, options: shuffle([targetL, ...distractors]) });
+        } else if (t === 'extra') {
+          const word = pickWordFromUnit(u, usedWords);
+          questions.push({ type: 'extra', skill: 'spelling', unitId: u.id, ...buildExtraLetterItem(word) });
+        } else if (t === 'sentence') {
+          const sent = u.sentences[Math.floor(Math.random() * u.sentences.length)];
+          const dist = shuffle(u.words.map(w => w.en).filter(en => en.toLowerCase() !== sent.blankWord.toLowerCase())).slice(0, 2);
+          questions.push({ type: 'sentence', skill: 'sentences', unitId: u.id, sent, options: shuffle([sent.blankWord, ...dist]) });
+        } else if (t === 'reorder_words') {
+          const sent = u.sentences[Math.floor(Math.random() * u.sentences.length)];
+          const tokens = sent.en.replace(/[.?!]+$/, '').split(/\s+/);
+          let pool = shuffle(tokens.map((tok, i) => ({ id: i, tok, used: false })));
+          if (pool.map(x => x.tok).join(' ') === tokens.join(' ') && tokens.length > 1) pool.reverse();
+          questions.push({ type: 'reorder_words', skill: 'sentences', unitId: u.id, sent, pool, built: [] });
+        }
+      });
+
+      reviewRun = {
+        testId: revId,
+        mode,
+        questions,
+        idx: 0,
+        score: 0,
+        locked: false,
+        saved: false,
+        skillStats: {
+          listening: { correct: 0, total: 0 },
+          phonics: { correct: 0, total: 0 },
+          spelling: { correct: 0, total: 0 },
+          sentences: { correct: 0, total: 0 }
+        }
+      };
+    }
+
+    function pickReviewReorderWord(tIdx) {
+      if (reviewRun.locked) return;
+      const q = reviewRun.questions[reviewRun.idx];
+      if (!q || q.type !== 'reorder_words') return;
+      const tile = q.pool[tIdx];
+      if (!tile || tile.used) return;
+      tile.used = true;
+      q.built.push(tile);
+      playSFX('pop');
+      renderMainStage();
+    }
+
+    function removeReviewReorderWord(bIdx) {
+      if (reviewRun.locked) return;
+      const q = reviewRun.questions[reviewRun.idx];
+      if (!q || q.type !== 'reorder_words') return;
+      const removed = q.built.splice(bIdx, 1)[0];
+      if (removed) {
+        const tile = q.pool.find(t => t.id === removed.id);
+        if (tile) tile.used = false;
+      }
+      playSFX('pop');
+      renderMainStage();
+    }
+
+    function resetReviewReorderWords() {
+      if (reviewRun.locked) return;
+      const q = reviewRun.questions[reviewRun.idx];
+      if (!q || q.type !== 'reorder_words') return;
+      q.built = [];
+      q.pool.forEach(t => { t.used = false; });
+      playSFX('pop');
+      renderMainStage();
+    }
+
+    function checkReviewReorderWords() {
+      if (reviewRun.locked) return;
+      const q = reviewRun.questions[reviewRun.idx];
+      if (!q || q.type !== 'reorder_words') return;
+      if (q.built.length < q.pool.length) {
+        showToast('Bé hãy chọn đủ tất cả các từ rồi bấm Kiểm tra nhé!');
+        return;
+      }
+      const expected = q.sent.en.replace(/[.?!]+$/, '').trim().toLowerCase();
+      const userSent = q.built.map(x => x.tok).join(' ').trim().toLowerCase();
+      const isCorrect = userSent === expected;
+      submitReviewAnswer(isCorrect, null, isCorrect ? `🎉 Chính xác! “${q.sent.en}”` : `😅 Đáp án đúng là: “${q.sent.en}”`, q.sent.en);
+    }
+
+    function renderReviewView(stage) {
+      const test = REVIEW_TESTS.find(r => r.id === reviewRun.testId) || REVIEW_TESTS[0];
+      const story = REVIEW_STORIES[test.id] || REVIEW_STORIES.rev1;
+      const parts = getReviewPartsState(test.id);
+      const starsEarned = getReviewStarCount(test.id);
+      const wsFound = reviewWS.words.filter(w => w.found).length;
+      const wsTotal = reviewWS.words.length || 6;
+      const totalQ = reviewRun.questions.length;
+      const passThreshold = Math.ceil(totalQ * 0.6);
+
+      const unitPillsHTML = test.units.length <= 4
+        ? test.units.map(uid => `<button type="button" onclick="selectUnit(${uid})" class="px-3 py-1 rounded-full bg-slate-100 hover:bg-amber-100 text-slate-700 font-bold text-xs transition">Ôn Unit ${uid}</button>`).join('')
+        : `<span class="px-3 py-1 rounded-full bg-amber-100 text-amber-900 font-bold text-xs">Tổng hợp tất cả 16 Unit (Unit 1 – 16)</span>`;
+
+      const statusBadgeHTML = starsEarned === 3
+        ? `<div class="text-right"><p class="font-display font-bold text-base text-emerald-600">🏆 Hoàn thành xuất sắc (3/3 ⭐)</p><p class="text-xs text-slate-500 font-medium">Bé đã chinh phục trọn bộ ${test.title}</p></div>`
+        : starsEarned > 0
+          ? `<div class="text-right"><p class="font-display font-bold text-base text-amber-600">⭐ Đã đạt ${starsEarned}/3 sao</p><p class="text-xs text-slate-500 font-medium">Hoàn thành đủ 3 mục để nhận tối đa 3 sao</p></div>`
+          : `<div class="text-right"><p class="font-display font-bold text-base text-emerald-600">🏆 Chưa làm bài</p><p class="text-xs text-slate-500 font-medium">Hoàn thành để nhận tối đa 3 sao</p></div>`;
+
+      const headerCardHTML = `
+        <section class="rounded-3xl bg-white border-2 border-amber-200 shadow-card p-5 sm:p-6 space-y-4">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 class="font-display font-bold text-2xl sm:text-3xl text-slate-900">${test.title} — Phil &amp; Sue, Ô chữ &amp; Tự kiểm tra</h2>
+              <div class="flex flex-wrap items-center gap-2 mt-2.5">${unitPillsHTML}</div>
+            </div>
+            ${statusBadgeHTML}
+          </div>
+        </section>
+
+        <!-- 4 Review Tabs (SGK + Sách bài tập) -->
+        <div class="flex flex-wrap items-center gap-2 bg-white p-2 rounded-3xl border border-slate-200 shadow-sm">
+          <button type="button" onclick="switchReviewTab('story')" class="btn-3d px-4 py-2.5 rounded-2xl font-display font-bold text-xs sm:text-sm flex items-center gap-2 transition ${
+            state.reviewTab === 'story' ? 'bg-slate-900 text-white shadow-btn' : 'bg-slate-50 hover:bg-amber-50 text-slate-700'
+          }">
+            <span>📖</span><span>Truyện Phil &amp; Sue</span>${parts.story ? '<span class="text-emerald-400">✓</span>' : ''}
+          </button>
+          <button type="button" onclick="switchReviewTab('wordsearch')" class="btn-3d px-4 py-2.5 rounded-2xl font-display font-bold text-xs sm:text-sm flex items-center gap-2 transition ${
+            state.reviewTab === 'wordsearch' ? 'bg-amber-500 text-white shadow-btn' : 'bg-slate-50 hover:bg-amber-50 text-slate-700'
+          }">
+            <span>🔢</span><span>Ô chữ tìm từ (${wsFound}/${wsTotal})</span>${parts.wordsearch ? '<span class="text-emerald-200">✓</span>' : ''}
+          </button>
+          <button type="button" onclick="switchReviewTab('selfcheck')" class="btn-3d px-4 py-2.5 rounded-2xl font-display font-bold text-xs sm:text-sm flex items-center gap-2 transition ${
+            state.reviewTab === 'selfcheck' ? 'bg-emerald-500 text-white shadow-btn' : 'bg-slate-50 hover:bg-emerald-50 text-slate-700'
+          }">
+            <span>🏆</span><span>Self-check (${totalQ} câu)</span>
+          </button>
+          <button type="button" onclick="switchReviewTab('extra')" class="btn-3d px-4 py-2.5 rounded-2xl font-display font-bold text-xs sm:text-sm flex items-center gap-2 transition ${
+            state.reviewTab === 'extra' ? 'bg-purple-600 text-white shadow-btn' : 'bg-slate-50 hover:bg-purple-50 text-slate-700'
+          }">
+            <span>🎮</span><span>Luyện tập thêm</span>${parts.extra ? '<span class="text-emerald-200">✓</span>' : ''}
+          </button>
+        </div>
+      `;
+
+      // ---------------- TAB 1: PHIL & SUE STORY ----------------
+      if (state.reviewTab === 'story') {
+        stage.innerHTML = `
+          <div class="space-y-4 animate-pop">
+            ${headerCardHTML}
+            <section class="rounded-3xl bg-white border border-slate-200 shadow-card p-5 sm:p-6 space-y-5">
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 class="font-display font-bold text-xl sm:text-2xl text-slate-900">${story.title}</h3>
+                  <p class="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">${story.viTitle}</p>
+                </div>
+                <button id="btn-story-play-all" type="button" onclick="playFullReviewStory()" class="btn-3d px-5 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-bold text-sm shadow-btn flex items-center justify-center gap-2 shrink-0">
+                  <span>▶</span><span>Nghe toàn bộ câu chuyện</span>
+                </button>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                ${story.frames.map((f, fIdx) => `
+                  <div id="story-frame-${fIdx}" onclick="speakReviewStoryFrame(${fIdx})" class="cursor-pointer rounded-3xl bg-amber-50/45 hover:bg-sky-50/60 border-2 border-amber-200/80 hover:border-sky-300 p-4 sm:p-5 flex items-start gap-4 transition relative">
+                    <div class="w-16 h-16 sm:w-20 sm:h-20 p-1.5 rounded-2xl bg-white border border-amber-200 shrink-0 shadow-xs">${getWordSVG(f.key)}</div>
+                    <div class="flex-1 min-w-0 pr-8">
+                      <p class="text-xs font-extrabold text-amber-700">${f.speaker}</p>
+                      <p class="font-display font-bold text-base sm:text-lg text-slate-900 mt-1 leading-snug">${f.en}</p>
+                      ${state.showMeaning ? `<p class="text-xs sm:text-sm font-medium text-slate-600 mt-1 leading-relaxed">${f.vi}</p>` : ''}
+                      <div class="flex items-center gap-2 mt-2.5">
+                        <button type="button" onclick="event.stopPropagation(); speakReviewStoryFrame(${fIdx}, 0.50)" class="px-2.5 py-1 rounded-lg bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-[11px]">🐢 Nghe chậm</button>
+                      </div>
+                    </div>
+                    <button type="button" onclick="event.stopPropagation(); speakReviewStoryFrame(${fIdx})" class="btn-3d absolute top-4 right-4 w-9 h-9 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-700 flex items-center justify-center" title="Nghe khung thoại này">🔊</button>
+                  </div>
+                `).join('')}
+              </div>
+
+              <div class="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-slate-100">
+                <button type="button" onclick="switchReviewTab('wordsearch')" class="btn-3d px-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-display font-bold text-sm shadow-btn">🔢 Chơi Ô chữ tìm từ (Fun time)</button>
+                <button type="button" onclick="switchReviewTab('selfcheck')" class="btn-3d px-5 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-600 text-white font-display font-bold text-sm shadow-btn">🏆 Làm Self-check ngay →</button>
+              </div>
+            </section>
+          </div>
+        `;
+        return;
+      }
+
+      // ---------------- TAB 2: WORD SEARCH GRID (Ô CHỮ TÌM TỪ • FUN TIME) ----------------
+      if (state.reviewTab === 'wordsearch') {
+        const foundCells = new Set();
+        reviewWS.words.forEach(w => { if (w.found) w.cells.forEach(c => foundCells.add(c)); });
+        const previewStr = reviewWS.selected.map(i => reviewWS.grid[i]).join('');
+        const allFound = wsFound === wsTotal;
+
+        stage.innerHTML = `
+          <div class="space-y-4 animate-pop">
+            ${headerCardHTML}
+            <section class="rounded-3xl bg-white border border-slate-200 shadow-card p-5 sm:p-6 space-y-5">
+              ${renderInstructionBanner('Fun Time: Find the 6 hidden words in the grid.', 'Bấm lần lượt các ô chữ nằm liền nhau theo hàng ngang (trái → phải) hoặc hàng dọc (trên → dưới) để tìm đủ 6 từ vựng.')}
+
+              <div class="flex flex-wrap items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded-2xl px-4 py-2.5">
+                <div class="text-xs sm:text-sm font-bold text-slate-700">
+                  Chữ đang chọn: <span class="font-display text-lg text-indigo-600 tracking-widest ml-1">${previewStr || '—'}</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="reviewWS.selected = []; playSFX('pop'); renderMainStage();" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 hover:bg-slate-100 text-slate-600 font-bold text-xs">✕ Bỏ chọn</button>
+                  <button type="button" onclick="hintReviewWS()" class="px-3 py-1.5 rounded-xl bg-amber-200 hover:bg-amber-300 text-amber-950 font-bold text-xs">💡 Gợi ý chữ đầu</button>
+                  <button type="button" onclick="initReviewWordSearch('${test.id}'); playSFX('pop'); renderMainStage();" class="px-3 py-1.5 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-800 font-bold text-xs">🔄 Bảng ô chữ mới</button>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 lg:grid-cols-5 gap-5 items-start">
+                <!-- Interactive Letter Grid -->
+                <div class="lg:col-span-3 flex justify-center">
+                  <div class="grid gap-1.5 p-3 rounded-3xl bg-gradient-to-br from-amber-50 to-sky-50 border-2 border-amber-200 w-full max-w-[420px]" style="grid-template-columns: repeat(${reviewWS.size}, minmax(0, 1fr));">
+                    ${reviewWS.grid.map((ch, cIdx) => {
+                      const isFound = foundCells.has(cIdx);
+                      const isSel = reviewWS.selected.includes(cIdx);
+                      const isHint = reviewWS.hintCell === cIdx;
+                      let cls = 'bg-white text-slate-800 border-slate-200 hover:border-amber-400 hover:bg-amber-50';
+                      if (isSel) cls = 'bg-indigo-600 text-white border-indigo-700 scale-105 shadow-md';
+                      else if (isFound) cls = 'bg-emerald-500 text-white border-emerald-600';
+                      else if (isHint) cls = 'bg-amber-300 text-slate-900 border-orange-500 ring-4 ring-amber-200 animate-pulse';
+                      return `
+                        <button type="button" onclick="tapReviewWSCell(${cIdx})" class="aspect-square rounded-xl border-2 font-display font-bold text-base sm:text-xl flex items-center justify-center uppercase transition ${cls}">
+                          ${ch}
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+
+                <!-- 6 Target Picture Cards -->
+                <div class="lg:col-span-2 grid grid-cols-2 gap-2.5">
+                  ${reviewWS.words.map(item => `
+                    <button type="button" onclick="speakText('${item.word.en.replace(/'/g, "\\'")}', { el: this })" class="p-2.5 rounded-2xl border-2 flex items-center gap-2 text-left transition ${
+                      item.found ? 'bg-emerald-50 border-emerald-400' : 'bg-white border-slate-200 hover:border-sky-400'
+                    }">
+                      <div class="w-11 h-11 shrink-0">${getWordSVG(item.word.key)}</div>
+                      <div class="min-w-0">
+                        <p class="font-display font-bold text-sm truncate ${item.found ? 'text-emerald-700 line-through' : 'text-slate-800'}">${item.found ? '✓ ' + item.word.en : item.word.en}</p>
+                        <p class="text-[11px] text-slate-500 truncate">🔊 ${state.showMeaning ? item.word.vi : 'Nghe từ'}</p>
+                      </div>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+
+              ${allFound ? `
+                <div class="rounded-2xl bg-emerald-50 border-2 border-emerald-300 p-4 flex flex-wrap items-center justify-between gap-3 animate-pop">
+                  <p class="font-display font-bold text-base text-emerald-800">🎉 Xuất sắc! Bé đã tìm đủ cả ${wsTotal} từ trong Ô chữ (+1 ⭐)!</p>
+                  <button type="button" onclick="switchReviewTab('selfcheck')" class="btn-3d px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm shadow-btn">Làm Self-check tiếp →</button>
+                </div>
+              ` : ''}
+            </section>
+          </div>
+        `;
+        return;
+      }
+
+      // ---------------- TAB 4: EXTRA PRACTICE GAMES (MEMORY FLIP + REVIEW MATCH) ----------------
+      if (state.reviewTab === 'extra') {
+        const mem = reviewExtra.memory;
+        const mat = reviewExtra.match;
+        stage.innerHTML = `
+          <div class="space-y-4 animate-pop">
+            ${headerCardHTML}
+            <section class="rounded-3xl bg-white border border-slate-200 shadow-card p-5 sm:p-6 space-y-5">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div class="flex flex-wrap items-center gap-2">
+                  <button type="button" onclick="switchReviewExtraMode('memory')" class="btn-3d px-4 py-2 rounded-2xl font-display font-bold text-sm border-2 transition ${
+                    reviewExtra.mode === 'memory' ? 'bg-purple-600 text-white border-purple-600 shadow-btn' : 'bg-purple-50 text-purple-800 border-purple-200 hover:bg-purple-100'
+                  }">🃏 Memory Flip (Lật thẻ nhớ cặp)</button>
+                  <button type="button" onclick="switchReviewExtraMode('match')" class="btn-3d px-4 py-2 rounded-2xl font-display font-bold text-sm border-2 transition ${
+                    reviewExtra.mode === 'match' ? 'bg-pink-500 text-white border-pink-500 shadow-btn' : 'bg-pink-50 text-pink-800 border-pink-200 hover:bg-pink-100'
+                  }">🔗 Review Match (Nối 6 cặp ôn tập)</button>
+                </div>
+                <button type="button" onclick="initReviewExtra('${test.id}', '${reviewExtra.mode}'); playSFX('pop'); renderMainStage();" class="px-3.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs">🔄 Chơi ván mới</button>
+              </div>
+
+              ${reviewExtra.mode === 'memory' ? `
+                ${renderInstructionBanner('Memory Game: Flip and match pictures with words.', 'Lật 2 thẻ bất kỳ để ghép đúng bức tranh với từ tiếng Anh tương ứng (6 cặp).')}
+                <div class="flex items-center justify-between text-xs sm:text-sm font-bold text-slate-600">
+                  <span>Đã ghép đúng: <strong class="text-emerald-600">${mem.matchedIds.length} / 6 cặp</strong></span>
+                  <span>Số lượt lật: <strong>${mem.moves}</strong></span>
+                </div>
+                <div class="grid grid-cols-3 sm:grid-cols-4 gap-3 max-w-2xl mx-auto">
+                  ${mem.cards.map((card, cIdx) => {
+                    const isMatched = mem.matchedIds.includes(card.pairId);
+                    const isOpen = isMatched || mem.flipped.includes(cIdx);
+                    return `
+                      <button type="button" onclick="flipReviewMemoryCard(${cIdx})" class="btn-3d aspect-square rounded-2xl border-2 p-2.5 flex flex-col items-center justify-center transition ${
+                        isMatched
+                          ? 'bg-emerald-50 border-emerald-400 ring-2 ring-emerald-200'
+                          : isOpen
+                            ? 'bg-white border-purple-400 shadow-md'
+                            : 'bg-gradient-to-br from-purple-500 to-indigo-500 border-purple-600 text-white hover:brightness-110 shadow-btn'
+                      }">
+                        ${isOpen
+                          ? (card.kind === 'pic'
+                              ? `<div class="w-16 h-16 sm:w-20 sm:h-20">${getWordSVG(card.word.key)}</div>`
+                              : `<span class="font-display font-bold text-base sm:text-xl text-slate-800 text-center break-words">${card.word.en}</span>`)
+                          : `<span class="text-3xl">❓</span>`
+                        }
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              ` : `
+                ${renderInstructionBanner('Look and match all 6 review pairs.', 'Bấm chọn 1 bức tranh bên trái rồi bấm từ tiếng Anh tương ứng bên phải.')}
+                <div class="text-xs sm:text-sm font-bold text-slate-600">Đã nối đúng: <strong class="text-emerald-600">${mat.matched.length} / ${mat.left.length}</strong></div>
+                <div class="grid grid-cols-2 gap-4 sm:gap-6">
+                  <div class="space-y-2.5">
+                    ${mat.left.map((w, idx) => {
+                      const isMatched = mat.matched.includes(w.en);
+                      const isSel = mat.selectedLeft === w.en;
+                      let cls = 'bg-white border-slate-200 hover:border-pink-400';
+                      if (isMatched) cls = 'bg-emerald-50 border-emerald-400 opacity-60 cursor-default';
+                      else if (isSel) cls = 'bg-amber-50 border-amber-400 ring-4 ring-amber-200';
+                      return `
+                        <button type="button" ${isMatched ? 'disabled' : ''} onclick="selectReviewMatchLeft(${idx})" class="w-full p-2.5 rounded-2xl border-2 flex items-center justify-center gap-2 transition ${cls}">
+                          <div class="w-14 h-14 sm:w-16 sm:h-16">${getWordSVG(w.key)}</div>
+                          ${isMatched ? '<span class="text-emerald-600 font-bold text-lg">✓</span>' : ''}
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                  <div class="space-y-2.5">
+                    ${mat.right.map((w, idx) => {
+                      const isMatched = mat.matched.includes(w.en);
+                      const isWrong = mat.wrongPair === w.en;
+                      let cls = 'bg-white border-slate-200 hover:border-pink-400 text-slate-800';
+                      if (isMatched) cls = 'bg-emerald-50 border-emerald-400 text-emerald-700 opacity-60 cursor-default';
+                      else if (isWrong) cls = 'bg-rose-50 border-rose-400 text-rose-700 animate-shake';
+                      return `
+                        <button type="button" ${isMatched ? 'disabled' : ''} onclick="selectReviewMatchRight(${idx})" class="w-full min-h-[76px] sm:min-h-[84px] px-3 py-2 rounded-2xl border-2 font-display font-bold text-xl sm:text-2xl flex items-center justify-center gap-2 transition ${cls}">
+                          <span>${w.en}</span>
+                          ${isMatched ? '<span class="text-emerald-600 text-lg">✓</span>' : ''}
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              `}
+            </section>
+          </div>
+        `;
+        return;
+      }
+
+      // ---------------- TAB 3: SELF-CHECK (16 QUESTIONS • 8 EXERCISE TYPES) ----------------
+      if (reviewRun.idx >= totalQ) {
+        const prevRec = state.progress.reviews[test.id];
+        const prevBest = getReviewBestScore(test.id) || 0;
+        const prevTotal = getReviewTotalQuestions(test.id);
+        const curPct = reviewRun.score / totalQ;
+        const prevPct = prevTotal ? prevBest / prevTotal : 0;
+        const bestScore = curPct >= prevPct ? reviewRun.score : prevBest;
+        const bestTotal = curPct >= prevPct ? totalQ : prevTotal;
+        const attempts = (prevRec && typeof prevRec === 'object' ? (prevRec.attempts || 0) : (prevRec !== undefined ? 1 : 0)) + 1;
+
+        if (!reviewRun.saved && reviewRun.mode === 'full') {
+          reviewRun.saved = true;
+          const reviewPayload = {
+            ...(prevRec && typeof prevRec === 'object' ? prevRec : {}),
+            bestScore,
+            totalQuestions: bestTotal,
+            lastScore: reviewRun.score,
+            attempts,
+            lastAt: Date.now()
+          };
+          state.progress.reviews[test.id] = reviewPayload;
+          bumpStudyActivity(test.units[0] || 1, 'review');
+          if (window.CloudStorage) window.CloudStorage.saveReviewResult(test.id, reviewPayload);
+          logLearningEvent(
+            null,
+            'review',
+            `${test.title} (${test.viTitle})`,
+            `Đạt ${reviewRun.score}/${totalQ} điểm${reviewRun.score >= passThreshold ? ' (+2 ⭐)' : ''}`,
+            reviewRun.score
+          );
+          updateHeaderControlsUI();
+          renderSidebar();
+        } else if (!reviewRun.saved) {
+          reviewRun.saved = true;
+          bumpStudyActivity(test.units[0] || 1, 'review');
+          const modeInfo = REVIEW_MODES.find(m => m.id === reviewRun.mode);
+          logLearningEvent(
+            null,
+            'review',
+            `${test.title} • ${modeInfo ? modeInfo.en : 'Luyện tập'}`,
+            `Đạt ${reviewRun.score}/${totalQ} điểm`,
+            reviewRun.score
+          );
+        }
+
+        const skillCards = Object.entries(reviewRun.skillStats)
+          .filter(([, st]) => st.total > 0)
+          .map(([k, st]) => {
+            const meta = REVIEW_SKILL_META[k] || { label: k, color: 'slate' };
+            const p = Math.round((st.correct / st.total) * 100);
+            return `
+              <div class="rounded-2xl bg-slate-50 border border-slate-200 p-3 text-left">
+                <div class="flex items-center justify-between text-xs font-bold text-slate-700">
+                  <span>${meta.label}</span>
+                  <span class="${p >= 75 ? 'text-emerald-600' : 'text-amber-600'}">${st.correct}/${st.total} (${p}%)</span>
+                </div>
+                <div class="w-full h-2 rounded-full bg-slate-200 mt-1.5 overflow-hidden">
+                  <div class="h-full rounded-full ${p >= 75 ? 'bg-emerald-500' : 'bg-amber-400'}" style="width: ${p}%"></div>
+                </div>
+              </div>
+            `;
+          }).join('');
+
+        stage.innerHTML = `
+          <div class="space-y-4 animate-pop">
+            ${headerCardHTML}
+            <div class="rounded-3xl bg-white border-2 border-purple-200 shadow-card p-6 sm:p-8 text-center space-y-5">
+              <div class="text-6xl">${curPct >= 0.8 ? '🏆🌟' : curPct >= 0.6 ? '🎉👏' : '💪😊'}</div>
+              <div>
+                <h2 class="font-display font-bold text-3xl text-slate-800">Finished ${test.title} Self-check!</h2>
+                <p class="text-lg font-bold text-purple-700 mt-1">Điểm của ${state.profile.childName || 'bé'}: <span class="text-3xl text-emerald-600">${reviewRun.score} / ${totalQ}</span></p>
+                <p class="text-sm text-slate-500 font-medium mt-1">${reviewRun.score >= passThreshold ? 'Tuyệt vời! Bé nắm rất vững kiến thức các Unit đã học!' : 'Bé hãy xem bảng kỹ năng bên dưới và luyện thêm lần nữa nhé!'}</p>
+              </div>
+
+              ${skillCards ? `
+                <div class="max-w-xl mx-auto space-y-2">
+                  <p class="text-xs font-extrabold uppercase tracking-wider text-slate-400">Phân tích kết quả theo kỹ năng</p>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">${skillCards}</div>
+                </div>
+              ` : ''}
+
+              <div class="flex flex-wrap justify-center gap-3 pt-2">
+                <button type="button" onclick="initReviewTest('${test.id}', '${reviewRun.mode}'); renderMainStage();" class="btn-3d px-6 py-3 rounded-2xl bg-purple-500 hover:bg-purple-600 text-white font-bold shadow-btn">🔄 Do again (Làm đề mới)</button>
+                <button type="button" onclick="switchReviewTab('extra')" class="btn-3d px-6 py-3 rounded-2xl bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold shadow-btn">🎮 Chơi Luyện tập thêm</button>
+                <button type="button" onclick="openDashboard()" class="btn-3d px-6 py-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold">📊 Xem bảng theo dõi</button>
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const q = reviewRun.questions[reviewRun.idx];
+      const pctDone = Math.round((reviewRun.idx / totalQ) * 100);
+      let bodyHTML = '';
+
+      if (q.type === 'listen') {
+        bodyHTML = `
+          <div class="text-center space-y-5">
+            ${renderInstructionBanner('Listen and tick (✓) the correct picture.', 'Nghe từ tiếng Anh và chọn bức tranh đúng.')}
+            <div class="flex flex-wrap justify-center gap-2.5">
+              <button type="button" onclick="speakText(reviewRun.questions[reviewRun.idx].target.en, { el: this })" class="btn-3d px-7 py-3 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-display font-bold text-lg shadow-btn">🔊 Listen (Nghe từ)</button>
+              <button type="button" onclick="speakText(reviewRun.questions[reviewRun.idx].target.en, { el: this, rateOverride: 0.45 })" class="btn-3d px-4 py-3 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-sm">🐢 0.45x</button>
+            </div>
+            <div class="grid grid-cols-2 gap-4 max-w-xl mx-auto">
+              ${q.options.map(opt => `
+                <button type="button" onclick="submitReviewAnswer(${opt.en === q.target.en}, this, ${opt.en === q.target.en ? `'🎉 Chính xác! Đây là "${q.target.en}"!'` : `'😅 Đáp án đúng là "${q.target.en}" (${q.target.vi}).'`})" class="btn-3d rounded-2xl bg-white border-2 border-slate-200 hover:border-sky-400 p-4 flex flex-col items-center gap-1">
+                  <div class="w-24 h-24 sm:w-28 sm:h-28">${getWordSVG(opt.key)}</div>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+        setTimeout(() => { if (reviewRun.questions[reviewRun.idx] && reviewRun.questions[reviewRun.idx].type === 'listen') speakText(q.target.en); }, 220);
+      } else if (q.type === 'listen_sentence') {
+        bodyHTML = `
+          <div class="text-center space-y-5">
+            ${renderInstructionBanner('Listen to the sentence and choose the matching picture.', 'Nghe cả mẫu câu giao tiếp và chọn bức tranh minh họa đúng.')}
+            <div class="flex flex-wrap justify-center gap-2.5">
+              <button type="button" onclick="speakText(reviewRun.questions[reviewRun.idx].targetSent.en, { el: this })" class="btn-3d px-7 py-3 rounded-2xl bg-indigo-500 hover:bg-indigo-600 text-white font-display font-bold text-lg shadow-btn">🔊 Listen Sentence (Nghe câu)</button>
+              <button type="button" onclick="speakText(reviewRun.questions[reviewRun.idx].targetSent.en, { el: this, rateOverride: 0.48 })" class="btn-3d px-4 py-3 rounded-2xl bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-sm">🐢 Chậm</button>
+            </div>
+            <div class="grid grid-cols-2 gap-4 max-w-xl mx-auto">
+              ${q.options.map(opt => `
+                <button type="button" onclick="submitReviewAnswer(${opt.key === q.targetSent.key}, this, ${opt.key === q.targetSent.key ? `'🎉 Chính xác! “${q.targetSent.en.replace(/'/g, "\\'")}”'` : `'😅 Câu vừa đọc là: “${q.targetSent.en.replace(/'/g, "\\'")}”'`})" class="btn-3d rounded-2xl bg-white border-2 border-slate-200 hover:border-indigo-400 p-4 flex flex-col items-center gap-1.5">
+                  <div class="w-24 h-24 sm:w-28 sm:h-28">${getWordSVG(opt.key)}</div>
+                  ${state.showMeaning ? `<span class="text-xs font-semibold text-slate-500">${opt.vi}</span>` : ''}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+        setTimeout(() => { if (reviewRun.questions[reviewRun.idx] && reviewRun.questions[reviewRun.idx].type === 'listen_sentence') speakText(q.targetSent.en); }, 220);
+      } else if (q.type === 'tick') {
+        bodyHTML = `
+          <div class="text-center space-y-5">
+            ${renderInstructionBanner('Look and tick (✓) or cross (✗).', 'Nhìn tranh và từ, chọn True (Đúng ✓) hoặc False (Sai ✗).')}
+            <div class="w-36 h-36 mx-auto p-3 rounded-3xl bg-amber-50 border border-amber-200">${getWordSVG(q.pic.key)}</div>
+            <div class="flex items-center justify-center gap-3">
+              <span class="font-display font-bold text-4xl text-slate-800">${q.shownWord}</span>
+              <button type="button" onclick="speakText(reviewRun.questions[reviewRun.idx].shownWord, { el: this })" class="btn-3d w-11 h-11 rounded-xl bg-sky-100 text-sky-700 text-xl">🔊</button>
+            </div>
+            <div class="flex justify-center gap-4">
+              <button type="button" onclick="submitReviewAnswer(${q.isTrue === true}, this)" class="btn-3d w-40 py-3 rounded-2xl bg-emerald-500 text-white shadow-btn flex flex-col items-center leading-tight">
+                <span class="font-display font-bold text-xl">✓ True</span>
+                <span class="text-xs font-bold opacity-90">Đúng</span>
+              </button>
+              <button type="button" onclick="submitReviewAnswer(${q.isTrue === false}, this)" class="btn-3d w-40 py-3 rounded-2xl bg-rose-500 text-white shadow-btn flex flex-col items-center leading-tight">
+                <span class="font-display font-bold text-xl">✗ False</span>
+                <span class="text-xs font-bold opacity-90">Sai</span>
+              </button>
+            </div>
+          </div>
+        `;
+        setTimeout(() => { if (reviewRun.questions[reviewRun.idx] && reviewRun.questions[reviewRun.idx].type === 'tick') speakText(q.shownWord); }, 220);
+      } else if (q.type === 'odd_one_out') {
+        bodyHTML = `
+          <div class="text-center space-y-5">
+            ${renderInstructionBanner('Find the odd one out (Different focus letter).', 'Có 3 từ cùng chữ cái trọng tâm và 1 từ khác loại. Bé hãy tìm từ khác loại nhé!')}
+            <div class="grid grid-cols-2 gap-4 max-w-xl mx-auto">
+              ${q.options.map(opt => `
+                <div onclick="submitReviewAnswer(${opt.isOdd === true}, this, ${opt.isOdd ? `'🎉 Tuyệt vời! "${opt.en}" thuộc chữ cái ${q.oddLetter}, còn 3 từ kia thuộc chữ ${q.commonLetter}!'` : `'😅 "${opt.en}" thuộc nhóm chữ ${q.commonLetter}. Từ khác loại thuộc chữ ${q.oddLetter}!'`})" class="btn-3d cursor-pointer rounded-3xl bg-white border-2 border-slate-200 hover:border-purple-400 p-4 flex flex-col items-center gap-2 relative">
+                  <button type="button" onclick="event.stopPropagation(); speakText('${opt.en.replace(/'/g, "\\'")}', { el: this })" class="absolute top-2.5 right-2.5 w-9 h-9 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-700 text-sm flex items-center justify-center" title="Nghe từ">🔊</button>
+                  <div class="w-20 h-20 sm:w-24 sm:h-24">${getWordSVG(opt.key)}</div>
+                  <span class="font-display font-bold text-xl sm:text-2xl text-slate-800">${opt.en}</span>
+                  ${state.showMeaning ? `<span class="text-xs font-semibold text-emerald-600">${opt.vi}</span>` : ''}
+                </div>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (q.type === 'fill') {
+        const w = q.word;
+        const idx = w.en.toLowerCase().indexOf(q.targetL);
+        const masked = idx >= 0 ? w.en.slice(0, idx) + `<span class="text-purple-600 underline">_</span>` + w.en.slice(idx + 1) : w.en;
+        bodyHTML = `
+          <div class="text-center space-y-5">
+            ${renderInstructionBanner('Look and write the missing letter.', 'Nhìn tranh và chọn chữ cái còn thiếu.')}
+            <div class="w-32 h-32 mx-auto p-2 rounded-3xl bg-amber-50 border border-amber-200">${getWordSVG(w.key)}</div>
+            <div class="flex items-center justify-center gap-3">
+              <p class="font-display font-bold text-4xl text-slate-800">${masked}</p>
+              <button type="button" onclick="speakText(reviewRun.questions[reviewRun.idx].word.en, { el: this })" class="btn-3d w-11 h-11 rounded-xl bg-sky-100 text-sky-700 text-xl">🔊</button>
+            </div>
+            <div class="flex flex-wrap justify-center gap-3">
+              ${q.options.map(ch => `
+                <button type="button" onclick="submitReviewAnswer(${ch === q.targetL}, this, ${ch === q.targetL ? `'🎉 Chính xác! "${w.en}"!'` : `'😅 Chữ còn thiếu là "${q.targetL}" (${w.en}).'`})" class="btn-3d min-w-[68px] px-6 py-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 font-display font-bold text-3xl text-slate-800 shadow-btn">${ch}</button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+        setTimeout(() => { if (reviewRun.questions[reviewRun.idx] && reviewRun.questions[reviewRun.idx].type === 'fill') speakText(w.en); }, 220);
+      } else if (q.type === 'extra') {
+        bodyHTML = `
+          <div class="text-center space-y-5">
+            ${renderInstructionBanner('Look and cross out the extra letter.', 'Có 1 chữ cái bị viết thừa trong từ bên dưới. Bé bấm vào chữ cái thừa để gạch bỏ nhé!')}
+            <div class="w-32 h-32 mx-auto p-2 rounded-3xl bg-amber-50 border border-amber-200">${getWordSVG(q.word.key)}</div>
+            <div class="flex items-center justify-center gap-2">
+              ${state.showMeaning ? `<span class="text-sm font-bold text-emerald-600">${q.word.vi}</span>` : ''}
+              <button type="button" onclick="speakText(reviewRun.questions[reviewRun.idx].word.en, { el: this })" class="btn-3d px-3 py-1.5 rounded-xl bg-sky-100 text-sky-700 font-bold text-xs">🔊 Listen</button>
+            </div>
+            <div class="flex flex-wrap items-center justify-center gap-2">
+              ${q.chars.map((ch, cIdx) => ch === ' '
+                ? `<span class="w-4"></span>`
+                : `<button type="button" onclick="submitReviewAnswer(${cIdx === q.extraIdx}, this, ${cIdx === q.extraIdx ? `'🎉 Tuyệt vời! Từ đúng là "${q.word.en}"!'` : `'😅 Chữ bị thừa là "${q.extraChar}" (từ đúng: ${q.word.en}).'`})" class="btn-3d min-w-[54px] min-h-[60px] px-4 py-2 rounded-2xl bg-amber-50 hover:bg-rose-50 border-2 border-amber-300 hover:border-rose-400 font-display font-bold text-3xl text-slate-800 shadow-btn">${ch}</button>`
+              ).join('')}
+            </div>
+          </div>
+        `;
+        setTimeout(() => { if (reviewRun.questions[reviewRun.idx] && reviewRun.questions[reviewRun.idx].type === 'extra') speakText(q.word.en); }, 220);
+      } else if (q.type === 'sentence') {
+        const s = q.sent;
+        const blanked = s.en.replace(s.blankWord, `<span class="text-sky-600 underline">____</span>`);
+        bodyHTML = `
+          <div class="text-center space-y-5">
+            ${renderInstructionBanner('Read and complete the sentence.', 'Nhìn tranh và chọn từ đúng điền vào chỗ trống.')}
+            <div class="w-32 h-32 mx-auto p-2 rounded-3xl bg-amber-50 border border-amber-200">${getWordSVG(s.key)}</div>
+            <div>
+              <p class="font-display font-bold text-2xl sm:text-3xl text-slate-800">“${blanked}”</p>
+              ${state.showMeaning ? `<p class="text-sm font-bold text-emerald-600 mt-1">${s.vi}</p>` : ''}
+            </div>
+            <div class="flex flex-wrap justify-center gap-3">
+              ${q.options.map(opt => `
+                <button type="button" onclick="submitReviewAnswer(${opt === s.blankWord}, this, ${opt === s.blankWord ? `'🎉 Chính xác! “${s.en.replace(/'/g, "\\'")}”'` : `'😅 Đáp án đúng là "${s.blankWord}".'`}, '${s.en.replace(/'/g, "\\'")}')" class="btn-3d px-6 py-3 rounded-2xl bg-sky-50 border-2 border-sky-200 font-display font-bold text-2xl text-slate-800 shadow-btn">${opt}</button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      } else if (q.type === 'reorder_words') {
+        const s = q.sent;
+        const allPlaced = q.built.length === q.pool.length;
+        bodyHTML = `
+          <div class="text-center space-y-5">
+            ${renderInstructionBanner('Put the words in the correct order.', 'Bấm lần lượt các từ bên dưới để ghép thành câu tiếng Anh đúng rồi bấm Kiểm tra.')}
+            <div class="w-28 h-28 mx-auto p-2 rounded-3xl bg-amber-50 border border-amber-200">${getWordSVG(s.key)}</div>
+            <div class="flex items-center justify-center gap-2">
+              ${state.showMeaning ? `<p class="text-sm font-bold text-emerald-600">${s.vi}</p>` : ''}
+              <button type="button" onclick="speakText(reviewRun.questions[reviewRun.idx].sent.en, { el: this })" class="btn-3d px-3 py-1 rounded-xl bg-sky-100 text-sky-700 font-bold text-xs">🔊 Nghe câu</button>
+            </div>
+
+            <div class="min-h-[64px] p-3 rounded-2xl bg-slate-50 border-2 border-dashed border-sky-300 flex flex-wrap items-center justify-center gap-2">
+              ${q.built.length === 0
+                ? `<span class="text-xs sm:text-sm font-medium text-slate-400">Chạm từng mảnh từ bên dưới để ghép câu...</span>`
+                : q.built.map((item, bIdx) => `
+                    <button type="button" onclick="removeReviewReorderWord(${bIdx})" class="btn-3d px-4 py-2 rounded-xl bg-sky-500 text-white font-display font-bold text-xl shadow-btn">${item.tok}</button>
+                  `).join('')
+              }
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-2.5">
+              ${q.pool.map((tile, tIdx) => `
+                <button type="button" ${tile.used ? 'disabled' : ''} onclick="pickReviewReorderWord(${tIdx})" class="btn-3d px-4 py-2.5 rounded-2xl border-2 font-display font-bold text-xl sm:text-2xl transition ${
+                  tile.used
+                    ? 'bg-slate-100 text-slate-300 border-slate-200 cursor-default'
+                    : 'bg-white hover:bg-amber-50 text-slate-800 border-slate-300 hover:border-amber-400 shadow-btn'
+                }">${tile.tok}</button>
+              `).join('')}
+            </div>
+
+            <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+              <button type="button" onclick="checkReviewReorderWords()" class="btn-3d px-6 py-2.5 rounded-2xl font-bold text-sm sm:text-base shadow-btn ${
+                allPlaced ? 'bg-emerald-500 hover:bg-emerald-600 text-white ring-4 ring-emerald-200' : 'bg-slate-200 text-slate-500'
+              }">✅ Check (Kiểm tra)</button>
+              <button type="button" onclick="resetReviewReorderWords()" class="btn-3d px-4 py-2.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm">🔄 Ghép lại</button>
+            </div>
+          </div>
+        `;
+      }
+
+      stage.innerHTML = `
+        <div class="space-y-4 animate-pop">
+          ${headerCardHTML}
+
+          <!-- Self-check Progress Bar -->
+          <div class="rounded-2xl bg-gradient-to-r ${test.color} p-4 text-white shadow-sm space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="font-display font-bold text-sm sm:text-base">🏆 Self-check • Question ${reviewRun.idx + 1} / ${totalQ}</span>
+              <span class="px-3 py-0.5 rounded-full bg-white/25 font-bold text-xs">Score (Điểm): ${reviewRun.score} • Unit ${q.unitId}</span>
+            </div>
+            <div class="w-full h-2 rounded-full bg-white/25 overflow-hidden">
+              <div class="h-full rounded-full bg-amber-300 transition-all duration-300" style="width: ${pctDone}%"></div>
+            </div>
+          </div>
+
+          <!-- Review Mode Switcher -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+            ${REVIEW_MODES.map(m => {
+              const active = reviewRun.mode === m.id;
+              return `
+                <button type="button" onclick="switchReviewMode('${m.id}')" class="btn-3d text-left px-3.5 py-2.5 rounded-2xl border-2 transition flex items-center gap-2.5 ${
+                  active
+                    ? 'bg-purple-600 text-white border-purple-600 shadow-btn'
+                    : 'bg-white hover:bg-purple-50 text-slate-700 border-slate-200'
+                }">
+                  <span class="text-xl">${m.icon}</span>
+                  <div class="min-w-0">
+                    <p class="font-display font-bold text-xs sm:text-sm truncate">${m.en}</p>
+                    <p class="text-[11px] truncate ${active ? 'text-purple-100' : 'text-slate-500'}">${m.vi}</p>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <div class="rounded-3xl bg-white border border-slate-200 shadow-card p-5 sm:p-6">
+            <div id="rev-fb" class="min-h-[26px] text-center font-bold text-base sm:text-lg mb-2"></div>
+            ${bodyHTML}
+          </div>
+        </div>
+      `;
+    }
+
+    function submitReviewAnswer(isCorrect, btn, customMsg = '', speakAfter = '') {
+      if (reviewRun.locked) return;
+      reviewRun.locked = true;
+      const q = reviewRun.questions[reviewRun.idx];
+      if (q && q.skill && reviewRun.skillStats[q.skill]) {
+        reviewRun.skillStats[q.skill].total++;
+        if (isCorrect) reviewRun.skillStats[q.skill].correct++;
+      }
+
+      const fb = document.getElementById('rev-fb');
+      if (isCorrect) {
+        reviewRun.score++;
+        playSFX('correct');
+        if (btn) btn.classList.add('ring-4', 'ring-emerald-300');
+        if (speakAfter) speakText(speakAfter);
+        fb.className = 'min-h-[26px] text-center font-bold text-base sm:text-lg mb-2 text-emerald-600';
+        fb.textContent = customMsg || '🎉 Đúng rồi! +1 điểm';
+      } else {
+        playSFX('wrong');
+        if (btn) btn.classList.add('animate-shake', 'ring-4', 'ring-rose-300');
+        fb.className = 'min-h-[26px] text-center font-bold text-base sm:text-lg mb-2 text-rose-600';
+        fb.textContent = customMsg || '😅 Chưa chính xác, chuyển sang câu tiếp theo nhé!';
+      }
+
+      const totalQ = reviewRun.questions.length;
+      const passThreshold = Math.ceil(totalQ * 0.6);
+      setTimeout(() => {
+        reviewRun.idx++;
+        reviewRun.locked = false;
+        if (reviewRun.idx >= totalQ && reviewRun.score >= passThreshold) {
+          playSFX('win');
+          launchConfetti();
+        }
+        renderMainStage();
+      }, 1050);
     }
 
     // =========================================================================
@@ -2865,6 +4129,7 @@
 
     function renderMainStage() {
       stopChantPlayback();
+      stopReviewStoryPlayback();
       const stage = document.getElementById('main-stage');
       if (!stage) return;
       if (state.view === 'dashboard') renderDashboardView(stage);
@@ -5091,211 +6356,6 @@
       `;
     }
 
-    // --- REVIEW TEST ENGINE (10 Mixed Questions) ---
-    let reviewRun = { testId: 'rev1', questions: [], idx: 0, score: 0, locked: false };
-
-    function initReviewTest(revId) {
-      const test = REVIEW_TESTS.find(r => r.id === revId) || REVIEW_TESTS[0];
-      const relUnits = UNITS.filter(u => test.units.includes(u.id));
-      const allWords = relUnits.flatMap(u => u.words.map(w => ({ ...w, unitLower: u.lower })));
-      const allSents = relUnits.flatMap(u => u.sentences.map(s => ({ ...s, unitWords: u.words })));
-      const questions = [];
-      const types = ['listen', 'tick', 'fill', 'sentence', 'listen', 'tick', 'fill', 'sentence', 'listen', 'tick'];
-
-      types.forEach(t => {
-        if (t === 'listen') {
-          const target = allWords[Math.floor(Math.random() * allWords.length)];
-          const dist = shuffle(allWords.filter(w => w.en !== target.en)).slice(0, 3);
-          questions.push({ type: 'listen', target, options: shuffle([target, ...dist]) });
-        } else if (t === 'tick') {
-          const pic = allWords[Math.floor(Math.random() * allWords.length)];
-          const isTrue = Math.random() >= 0.5;
-          const others = allWords.filter(w => w.en !== pic.en);
-          const shownWord = isTrue ? pic.en : others[Math.floor(Math.random() * others.length)].en;
-          questions.push({ type: 'tick', pic, shownWord, isTrue });
-        } else if (t === 'fill') {
-          const word = allWords[Math.floor(Math.random() * allWords.length)];
-          const targetL = word.unitLower;
-          const pool = ['a','b','c','d','e','f','g','h','i','l','m','n','o','t','u','w'].filter(c => c !== targetL);
-          questions.push({ type: 'fill', word, targetL, options: shuffle([targetL, ...shuffle(pool).slice(0, 3)]) });
-        } else {
-          const sent = allSents[Math.floor(Math.random() * allSents.length)];
-          const dist = shuffle(sent.unitWords.map(w => w.en).filter(en => en.toLowerCase() !== sent.blankWord.toLowerCase())).slice(0, 2);
-          questions.push({ type: 'sentence', sent, options: shuffle([sent.blankWord, ...dist]) });
-        }
-      });
-
-      reviewRun = { testId: revId, questions, idx: 0, score: 0, locked: false };
-    }
-
-    function renderReviewView(stage) {
-      const test = REVIEW_TESTS.find(r => r.id === reviewRun.testId) || REVIEW_TESTS[0];
-      if (reviewRun.idx >= reviewRun.questions.length) {
-        const prevRec = state.progress.reviews[test.id];
-        const prevBest = getReviewBestScore(test.id) || 0;
-        const best = Math.max(prevBest, reviewRun.score);
-        const attempts = (prevRec && typeof prevRec === 'object' ? (prevRec.attempts || 0) : (prevRec !== undefined ? 1 : 0)) + 1;
-        if (!reviewRun.saved) {
-          reviewRun.saved = true;
-          const reviewPayload = {
-            bestScore: best,
-            lastScore: reviewRun.score,
-            attempts,
-            lastAt: Date.now()
-          };
-          state.progress.reviews[test.id] = reviewPayload;
-          bumpStudyActivity(test.units[0] || 1, 'review');
-          if (window.CloudStorage) window.CloudStorage.saveReviewResult(test.id, reviewPayload);
-          logLearningEvent(
-            null,
-            'review',
-            `${test.title} (${test.viTitle})`,
-            `Đạt ${reviewRun.score}/10 điểm${reviewRun.score >= 6 ? ' (+2 ⭐)' : ''}`,
-            reviewRun.score
-          );
-          updateHeaderControlsUI();
-          renderSidebar();
-        }
-
-        stage.innerHTML = `
-          <div class="rounded-3xl bg-white border-2 border-purple-200 shadow-card p-8 text-center animate-pop space-y-4">
-            <div class="text-6xl">${reviewRun.score >= 8 ? '🏆🌟' : reviewRun.score >= 5 ? '🎉👏' : '💪😊'}</div>
-            <h2 class="font-display font-bold text-3xl text-slate-800">Finished ${test.title}!</h2>
-            <p class="text-lg font-bold text-purple-700">Điểm của ${state.profile.childName || 'bé'}: <span class="text-3xl text-emerald-600">${reviewRun.score} / 10</span></p>
-            <p class="text-sm text-slate-500 font-medium">${reviewRun.score >= 6 ? 'Tuyệt vời! Bé nhận được +2 Ngôi sao thưởng ⭐!' : 'Bé cố gắng luyện thêm một lần nữa để đạt từ 6/10 nhé!'}</p>
-            <div class="flex flex-wrap justify-center gap-3 pt-2">
-              <button type="button" onclick="openReview('${test.id}')" class="btn-3d px-6 py-3 rounded-2xl bg-purple-500 hover:bg-purple-600 text-white font-bold shadow-btn">🔄 Do again (Làm đề mới)</button>
-              <button type="button" onclick="openDashboard()" class="btn-3d px-6 py-3 rounded-2xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold">📊 Xem bảng theo dõi</button>
-              <button type="button" onclick="goBack()" class="btn-3d px-6 py-3 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">← Quay lại</button>
-            </div>
-          </div>
-        `;
-        return;
-      }
-
-      const q = reviewRun.questions[reviewRun.idx];
-      let bodyHTML = '';
-
-      if (q.type === 'listen') {
-        bodyHTML = `
-          <div class="text-center space-y-5">
-            ${renderInstructionBanner('Listen and tick (✓) the correct picture.', 'Nghe và chọn bức tranh đúng.')}
-            <button type="button" onclick="speakText(reviewRun.questions[reviewRun.idx].target.en, { el: this })" class="btn-3d px-7 py-3 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-display font-bold text-lg shadow-btn">🔊 Listen (Nghe từ)</button>
-            <div class="grid grid-cols-2 gap-4 max-w-xl mx-auto">
-              ${q.options.map(opt => `
-                <button type="button" onclick="submitReviewAnswer(${opt.en === q.target.en}, this)" class="btn-3d rounded-2xl bg-white border-2 border-slate-200 hover:border-sky-400 p-4 flex flex-col items-center">
-                  <div class="w-24 h-24 sm:w-28 sm:h-28">${getWordSVG(opt.key)}</div>
-                </button>
-              `).join('')}
-            </div>
-          </div>
-        `;
-        setTimeout(() => speakText(q.target.en), 220);
-      } else if (q.type === 'tick') {
-        bodyHTML = `
-          <div class="text-center space-y-5">
-            ${renderInstructionBanner('Look and tick (✓) or cross (✗).', 'Nhìn tranh và chọn Đúng (✓) hoặc Sai (✗).')}
-            <div class="w-36 h-36 mx-auto p-3 rounded-3xl bg-amber-50 border border-amber-200">${getWordSVG(q.pic.key)}</div>
-            <div class="flex items-center justify-center gap-3">
-              <span class="font-display font-bold text-4xl text-slate-800">${q.shownWord}</span>
-              <button type="button" onclick="speakText(reviewRun.questions[reviewRun.idx].shownWord, { el: this })" class="btn-3d w-11 h-11 rounded-xl bg-sky-100 text-sky-700 text-xl">🔊</button>
-            </div>
-            <div class="flex justify-center gap-4">
-              <button type="button" onclick="submitReviewAnswer(${q.isTrue === true}, this)" class="btn-3d w-40 py-3 rounded-2xl bg-emerald-500 text-white shadow-btn flex flex-col items-center leading-tight">
-                <span class="font-display font-bold text-xl">✓ True</span>
-                <span class="text-xs font-bold opacity-90">Đúng</span>
-              </button>
-              <button type="button" onclick="submitReviewAnswer(${q.isTrue === false}, this)" class="btn-3d w-40 py-3 rounded-2xl bg-rose-500 text-white shadow-btn flex flex-col items-center leading-tight">
-                <span class="font-display font-bold text-xl">✗ False</span>
-                <span class="text-xs font-bold opacity-90">Sai</span>
-              </button>
-            </div>
-          </div>
-        `;
-        setTimeout(() => speakText(q.shownWord), 220);
-      } else if (q.type === 'fill') {
-        const w = q.word;
-        const idx = w.en.toLowerCase().indexOf(q.targetL);
-        const masked = idx >= 0 ? w.en.slice(0, idx) + `<span class="text-purple-600 underline">_</span>` + w.en.slice(idx + 1) : w.en;
-        bodyHTML = `
-          <div class="text-center space-y-5">
-            ${renderInstructionBanner('Look and write the missing letter.', 'Nhìn tranh và chọn chữ cái còn thiếu.')}
-            <div class="w-32 h-32 mx-auto p-2 rounded-3xl bg-amber-50 border border-amber-200">${getWordSVG(w.key)}</div>
-            <p class="font-display font-bold text-4xl text-slate-800">${masked}</p>
-            <div class="flex flex-wrap justify-center gap-3">
-              ${q.options.map(ch => `
-                <button type="button" onclick="submitReviewAnswer(${ch === q.targetL}, this)" class="btn-3d min-w-[68px] px-6 py-3.5 rounded-2xl bg-amber-50 border-2 border-amber-300 font-display font-bold text-3xl text-slate-800 shadow-btn">${ch}</button>
-              `).join('')}
-            </div>
-          </div>
-        `;
-        setTimeout(() => speakText(w.en), 220);
-      } else {
-        const s = q.sent;
-        const blanked = s.en.replace(s.blankWord, `<span class="text-sky-600 underline">____</span>`);
-        bodyHTML = `
-          <div class="text-center space-y-5">
-            ${renderInstructionBanner('Look and complete the sentence.', 'Nhìn tranh và chọn từ đúng điền vào chỗ trống.')}
-            <div class="w-32 h-32 mx-auto p-2 rounded-3xl bg-amber-50 border border-amber-200">${getWordSVG(s.key)}</div>
-            <p class="font-display font-bold text-2xl sm:text-3xl text-slate-800">“${blanked}”</p>
-            <div class="flex flex-wrap justify-center gap-3">
-              ${q.options.map(opt => `
-                <button type="button" onclick="submitReviewAnswer(${opt === s.blankWord}, this)" class="btn-3d px-6 py-3 rounded-2xl bg-sky-50 border-2 border-sky-200 font-display font-bold text-2xl text-slate-800 shadow-btn">${opt}</button>
-              `).join('')}
-            </div>
-          </div>
-        `;
-      }
-
-      stage.innerHTML = `
-        <div class="space-y-4 animate-pop">
-          <div class="rounded-3xl bg-gradient-to-r ${test.color} p-4 sm:p-5 text-white shadow-card flex items-center justify-between">
-            <div>
-              <h2 class="font-display font-bold text-xl sm:text-2xl">${test.title} • ${test.viTitle}</h2>
-              <p class="text-white/90 text-xs sm:text-sm">${test.desc}</p>
-            </div>
-            <div class="text-right">
-              <span class="px-3 py-1 rounded-full bg-white/25 font-bold text-xs sm:text-sm">Question ${reviewRun.idx + 1} / 10</span>
-              <p class="text-xs font-bold mt-1">Score (Điểm): ${reviewRun.score}</p>
-            </div>
-          </div>
-
-          <div class="rounded-3xl bg-white border border-slate-200 shadow-card p-5 sm:p-6">
-            <div id="rev-fb" class="min-h-[26px] text-center font-bold text-base sm:text-lg mb-2"></div>
-            ${bodyHTML}
-          </div>
-        </div>
-      `;
-    }
-
-    function submitReviewAnswer(isCorrect, btn) {
-      if (reviewRun.locked) return;
-      reviewRun.locked = true;
-      const fb = document.getElementById('rev-fb');
-      if (isCorrect) {
-        reviewRun.score++;
-        playSFX('correct');
-        if (btn) btn.classList.add('ring-4', 'ring-emerald-300');
-        fb.className = 'min-h-[26px] text-center font-bold text-base sm:text-lg mb-2 text-emerald-600';
-        fb.textContent = '🎉 Đúng rồi! +1 điểm';
-      } else {
-        playSFX('wrong');
-        if (btn) btn.classList.add('animate-shake', 'ring-4', 'ring-rose-300');
-        fb.className = 'min-h-[26px] text-center font-bold text-base sm:text-lg mb-2 text-rose-600';
-        fb.textContent = '😅 Chưa chính xác, chuyển sang câu tiếp theo nhé!';
-      }
-
-      setTimeout(() => {
-        reviewRun.idx++;
-        reviewRun.locked = false;
-        if (reviewRun.idx >= reviewRun.questions.length && reviewRun.score >= 6) {
-          playSFX('win');
-          launchConfetti();
-        }
-        renderMainStage();
-      }, 850);
-    }
-
     // =========================================================================
     // 12. PARENT DASHBOARD, SMART RECOMMENDATIONS & PROFILE MODALS
     // =========================================================================
@@ -5401,8 +6461,12 @@
       const todayActions = getTodayActionsCount();
       const dailyGoal = state.profile.dailyGoal || 3;
       const goalPct = Math.min(100, Math.round((todayActions / dailyGoal) * 100));
-
-      const reviewScores = REVIEW_TESTS.map(r => getReviewBestScore(r.id)).filter(v => typeof v === 'number');
+      const reviewScores = REVIEW_TESTS.map(r => {
+        const b = getReviewBestScore(r.id);
+        if (typeof b !== 'number') return null;
+        const t = getReviewTotalQuestions(r.id) || 16;
+        return (b / t) * 10;
+      }).filter(v => typeof v === 'number');
       const avgReview = reviewScores.length
         ? (reviewScores.reduce((a, b) => a + b, 0) / reviewScores.length).toFixed(1)
         : '—';
@@ -5449,6 +6513,11 @@
                 </div>
               </div>
               <div class="px-3.5 py-2 rounded-xl bg-white/20 text-xs font-bold shrink-0">
+                🔥 Chuỗi học: ${state.profile.streakDays || 0} ngày
+              </div>
+            </div>
+          </section>
+
           <!-- 5 SUMMARY KPI CARDS -->
           <section class="grid grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
             <div class="rounded-2xl bg-white border border-slate-200 p-4 shadow-sm">
@@ -5576,12 +6645,13 @@
                 ${REVIEW_TESTS.map(r => {
                   const rec = state.progress.reviews[r.id];
                   const best = getReviewBestScore(r.id);
+                  const totalQ = getReviewTotalQuestions(r.id);
                   const attempts = rec && typeof rec === 'object' ? (rec.attempts || 1) : (best !== undefined ? 1 : 0);
                   return `
                     <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/80 flex items-center justify-between gap-3">
                       <div>
                         <p class="font-bold text-sm text-slate-800">${r.title} • ${r.viTitle}</p>
-                        <p class="text-[11px] text-slate-500">${attempts > 0 ? `Đã làm ${attempts} lần • Cao nhất: ${best}/10` : 'Bé chưa làm bài ôn tập này'}</p>
+                        <p class="text-[11px] text-slate-500">${attempts > 0 ? `Đã làm ${attempts} lần • Cao nhất: ${best}/${totalQ}` : 'Bé chưa làm bài ôn tập này'}</p>
                       </div>
                       <button type="button" onclick="openReview('${r.id}')" class="btn-3d px-3.5 py-1.5 rounded-xl bg-purple-100 hover:bg-purple-200 text-purple-800 font-bold text-xs shrink-0">
                         ${attempts > 0 ? 'Làm lại' : 'Bắt đầu'}
